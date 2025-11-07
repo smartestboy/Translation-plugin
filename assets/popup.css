@@ -1,0 +1,27 @@
+.it-translate-popup {
+  position: absolute;
+  z-index: 99999;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  padding: 12px;
+  min-width: 180px;
+  font-size: 14px;
+}
+.it-translate-popup button {
+  margin: 4px 4px 4px 0;
+  padding: 4px 10px;
+  border: none;
+  background: #409eff;
+  color: #fff;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.it-translate-popup button:hover {
+  background: #66b1ff;
+}
+#translate-result {
+  margin-top: 8px;
+  color: #333;
+}

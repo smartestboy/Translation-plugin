@@ -1,0 +1,22 @@
+
+from flask import Flask, request, jsonify
+from flask_cors import CORS
+import os
+
+app = Flask(__name__)
+CORS(app, resources={r"/*": {"origins": "*"}})
+
+# 保存目录为当前脚本所在目录
+SAVE_DIR = os.path.dirname(os.path.abspath(__file__))
+SAVE_PATH = os.path.join(SAVE_DIR, 'wordbook.xlsx')
+
+@app.route('/save_wordbook', methods=['POST'])
+def save_wordbook():
+    file = request.files.get('file')
+    if not file:
+        return jsonify({'success': False, 'msg': 'No file uploaded'}), 400
+    file.save(SAVE_PATH)
+    return jsonify({'success': True, 'msg': 'Saved', 'path': SAVE_PATH})
+
+if __name__ == '__main__':
+    app.run(host='127.0.0.1', port=5678)

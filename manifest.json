@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "IT文档翻译助手",
+  "version": "0.1.0",
+  "description": "选中单词弹窗翻译，支持生词本和翻译纠正，专为中国IT技术文档阅读者设计。",
+  "permissions": ["storage", "scripting", "activeTab"],
+  "host_permissions": [
+    "<all_urls>",
+    "http://127.0.0.1:5678/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+  "js": ["assets/xlsx.full.min.js", "src/content.js"],
+  "css": ["assets/popup.css"]
+    }
+  ],
+  "action": {
+    "default_popup": "src/popup.html",
+    "default_icon": {
+      "16": "assets/icon16.png",
+      "48": "assets/icon48.png",
+      "128": "assets/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "assets/icon16.png",
+    "48": "assets/icon48.png",
+    "128": "assets/icon128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "assets/xlsx.full.min.js"
+      ],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}

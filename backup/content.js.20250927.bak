@@ -1,0 +1,182 @@
+// Backup of src/content.js on 2025-09-27
+// If you need to revert, copy this file back to src/content.js
+
+```javascript
+// content.js 主业务逻辑（无SheetJS粘贴）
+
+let popup = null;
+let lastSelection = '';
+document.addEventListener('mouseup', function(e) {
+  // 如果点击在弹窗内，不处理
+  if (popup && popup.contains(e.target)) return;
+  const selection = window.getSelection().toString().trim();
+  if (selection && selection.split(/\s+/).length === 1 && selection !== lastSelection) {
+    lastSelection = selection;
+    showPopup(e.pageX, e.pageY, selection);
+  } else {
+    lastSelection = '';
+    removePopup();
+  }
+});
+
+function showPopup(x, y, word) {
+  removePopup();
+  popup = document.createElement('div');
+  popup.className = 'it-translate-popup';
+  popup.innerHTML = `
+    <div><b>${word}</b></div>
+    <button id="translate-btn">翻译</button>
+    <button id="add-word-btn">加入生词本</button>
+    <button id="correct-btn">纠正翻译</button>
+    <div id="translate-result"></div>
+  `;
+  document.body.appendChild(popup);
+  popup.style.top = y + 'px';
+  popup.style.left = x + 'px';
+  // 阻止弹窗内点击事件冒泡，避免被外部监听关闭
+  popup.addEventListener('mousedown', function(e) {
+    e.stopPropagation();
+  });
+  document.getElementById('translate-btn').onclick = function(e) {
+    e.stopPropagation();
+    translateWord(word);
+  };
+  document.getElementById('add-word-btn').onclick = function(e) {
+    e.stopPropagation();
+    addWord(word);
+  };
+  document.getElementById('correct-btn').onclick = function(e) {
+    e.stopPropagation();
+    correctWord(word);
+  };
+}
+
+function removePopup() {
+  if (popup) popup.remove();
+  popup = null;
+}
+
+// helper: 弹出并保存百度翻译的appid/secret，完成后可调用回调
+function askAuthAndTranslate(callback) {
+  const appid = prompt('请输入百度翻译appid：');
+  const secret = prompt('请输入百度翻译密钥：');
+  if (appid && secret) {
+    setAuth(appid, secret);
+    const newAuth = { appid, secret };
+    // 通知后台并在回调中继续操作
+    chrome.runtime.sendMessage({ type: 'set-baidu-auth', appid, secret }, function() {
+      if (typeof callback === 'function') callback(newAuth);
+    });
+  } else {
+    const el = document.getElementById('translate-result');
+    if (el) el.innerText = '未输入API信息';
+  }
+}
+function addWord(word) {
+    // 获取翻译结果
+    const translation = document.getElementById('translate-result').innerText || '';
+    // 读取生词本
+    let book = [];
+    try {
+      book = JSON.parse(localStorage.getItem('wordbook') || '[]');
+    } catch { book = []; }
+    // 检查是否已存在
+    if (book.some(item => item.word === word)) {
+      alert('该单词已在生词本');
+      return;
+    }
+    // 新增
+    const entry = { id: book.length + 1, word, translation };
+    book.push(entry);
+    localStorage.setItem('wordbook', JSON.stringify(book));
+    alert('已加入生词本: ' + word);
+    exportWordbookToExcel(book);
+  }
+
+  // 导出生词本为Excel
+  function exportWordbookToExcel(book) {
+    if (typeof XLSX === 'undefined') {
+      alert('XLSX未定义，Excel导出组件未加载，请检查manifest配置。');
+      return;
+    }
+    const ws = XLSX.utils.json_to_sheet(book);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Wordbook');
+    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    // 发送到本地Python服务
+    const formData = new FormData();
+    formData.append('file', new Blob([wbout], { type: 'application/octet-stream' }), 'wordbook.xlsx');
+    fetch('http://127.0.0.1:5678/save_wordbook', {
+      method: 'POST',
+      body: formData,
+      mode: 'cors',
+      credentials: 'omit'
+    }).then(res => res.json()).then(data => {
+      if (data.success) {
+        alert('生词本已保存到本地: ' + data.path);
+      } else {
+        alert('保存生词本失败: ' + (data.msg || '未知错误'));
+      }
+    }).catch(() => {
+      alert('保存生词本失败，请确认本地Python服务已启动');
+    });
+  }
+  function correctWord(word) {
+    // TODO: 纠正翻译
+    alert('请在后续版本中实现纠正功能');
+  }
+  function translateWord(word) {
+    document.getElementById('translate-result').innerText = '翻译中...';
+    let auth = getAuth();
+
+    function doTranslate() {
+      chrome.runtime.sendMessage({ type: 'baidu-translate', word }, function(response) {
+        if (response && response.needAuth) {
+          // background 丢失，需要重新同步 auth
+          const localAuth = getAuth();
+          if (localAuth && localAuth.appid && localAuth.secret) {
+            chrome.runtime.sendMessage({ type: 'set-baidu-auth', appid: localAuth.appid, secret: localAuth.secret }, function() {
+              doTranslate();
+            });
+          } else {
+            askAuthAndTranslate(function(newAuth) {
+              auth = newAuth;
+              doTranslate();
+            });
+          }
+        } else if (response && response.result) {
+          document.getElementById('translate-result').innerText = response.result;
+        } else {
+          document.getElementById('translate-result').innerText = '翻译失败';
+        }
+      });
+    }
+
+    if (auth && auth.appid && auth.secret) {
+      doTranslate();
+    } else {
+      askAuthAndTranslate(function(newAuth) {
+        auth = newAuth;
+        doTranslate();
+      });
+    }
+  }
+  function getAuth() {
+    // 优先sessionStorage，其次localStorage
+    let data = sessionStorage.getItem('baidu_auth');
+    if (!data) data = localStorage.getItem('baidu_auth');
+    if (!data) return null;
+    try {
+      const { appid, secret } = JSON.parse(atob(data));
+      return { appid, secret };
+    } catch {
+      return null;
+    }
+  }
+  // 点击其他地方关闭弹窗
+  document.addEventListener('mousedown', function(e) {
+    if (popup && !popup.contains(e.target)) removePopup();
+  });
+//})();
+
+```
